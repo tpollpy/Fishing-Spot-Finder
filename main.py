@@ -77,6 +77,57 @@ ZIP_LOCATIONS = {
     "19977": [39.298, -75.605]
 }
 
+# The town that goes with each ZIP code, so the ZIP dropdown is easy to
+# use for people who don't know Delaware ZIP codes (kept in ZIP order)
+ZIP_TOWNS = {
+    "19701": "Bear",
+    "19702": "Newark / Glasgow",
+    "19703": "Claymont",
+    "19706": "Delaware City",
+    "19707": "Hockessin",
+    "19709": "Middletown",
+    "19711": "Newark",
+    "19713": "Newark",
+    "19716": "Newark (UD campus)",
+    "19720": "New Castle",
+    "19730": "Odessa",
+    "19734": "Townsend",
+    "19801": "Wilmington",
+    "19802": "Wilmington",
+    "19803": "Wilmington",
+    "19804": "Wilmington",
+    "19805": "Wilmington",
+    "19806": "Wilmington",
+    "19807": "Wilmington",
+    "19808": "Wilmington",
+    "19809": "Wilmington",
+    "19810": "Wilmington",
+    "19901": "Dover",
+    "19904": "Dover",
+    "19930": "Bethany Beach",
+    "19933": "Bridgeville",
+    "19934": "Camden-Wyoming",
+    "19938": "Clayton",
+    "19939": "Dagsboro",
+    "19940": "Delmar",
+    "19943": "Felton",
+    "19944": "Fenwick Island",
+    "19947": "Georgetown",
+    "19950": "Greenwood",
+    "19952": "Harrington",
+    "19956": "Laurel",
+    "19958": "Lewes",
+    "19962": "Magnolia",
+    "19963": "Milford",
+    "19966": "Millsboro",
+    "19968": "Milton",
+    "19970": "Ocean View",
+    "19971": "Rehoboth Beach",
+    "19973": "Seaford",
+    "19975": "Selbyville",
+    "19977": "Smyrna"
+}
+
 # Roughly how many miles are in one degree of latitude / longitude
 # (longitude miles are for Delaware's latitude)
 MILES_PER_LAT_DEGREE = 69.0
@@ -289,6 +340,72 @@ def is_favorite(favorites: list[FishingSpot], spot_name: str) -> bool:
     return False
 
 
+def zip_options() -> list[str]:
+    """
+    Makes the list of choices for the ZIP code dropdown. Each choice
+    shows the ZIP code and its town, like "19711 - Newark".
+
+    Args:
+        None
+
+    Returns:
+        list[str]: one choice for every ZIP code on file
+    """
+    options = []
+    for zip_code in ZIP_TOWNS:
+        options.append(zip_code + " - " + ZIP_TOWNS[zip_code])
+    return options
+
+
+def zip_option(zip_code: str) -> str:
+    """
+    Finds the dropdown choice for a ZIP code. If the ZIP code is not on
+    file (like an empty search), the first choice is used instead.
+
+    Args:
+        zip_code (str): the ZIP code to look up
+
+    Returns:
+        str: the matching dropdown choice
+    """
+    if zip_code in ZIP_TOWNS:
+        return zip_code + " - " + ZIP_TOWNS[zip_code]
+    return zip_options()[0]
+
+
+def zip_from_option(option: str) -> str:
+    """
+    Pulls the ZIP code back out of a dropdown choice, so
+    "19711 - Newark" becomes "19711".
+
+    Args:
+        option (str): the dropdown choice the user picked
+
+    Returns:
+        str: just the ZIP code
+    """
+    return option.split(" - ")[0].strip()
+
+
+def remove_spot(spots: list[FishingSpot],
+                spot_name: str) -> list[FishingSpot]:
+    """
+    Makes a new list with every spot except the one with the given name.
+
+    Args:
+        spots (list[FishingSpot]): the spots to look through
+        spot_name (str): the name of the spot to leave out
+
+    Returns:
+        list[FishingSpot]: the spots that are left
+    """
+    kept = []
+    for spot in spots:
+        if spot.name != spot_name:
+            kept.append(spot)
+    return kept
+
+
 def maps_link(spot: FishingSpot) -> str:
     """
     Builds a Google Maps link that points at the spot's location.
@@ -337,8 +454,8 @@ def index(state: State) -> Page:
     return Page(state, [
         Header("Fishing Spot Finder"),
         "Find the closest place to catch the fish you want.",
-        "Enter your ZIP code (Delaware):",
-        TextBox("zip_code", state.zip_code),
+        "Pick your ZIP code (Delaware):",
+        SelectBox("zip_code", zip_options(), zip_option(state.zip_code)),
         "What fish are you looking for?",
         SelectBox("fish_type", FISH_TYPES, state.fish_type),
         "Only show spots with public access:",
@@ -358,14 +475,14 @@ def show_results(state: State, zip_code: str, fish_type: str,
 
     Args:
         state (State): the current state of the website
-        zip_code (str): the ZIP code the user typed in
+        zip_code (str): the ZIP code choice the user picked
         fish_type (str): the fish the user picked
         public_only (bool): True if the user only wants public spots
 
     Returns:
         Page: the results page, or the no results page
     """
-    state.zip_code = zip_code.strip()
+    state.zip_code = zip_from_option(zip_code)
     state.fish_type = fish_type
     state.spots = []
     if state.zip_code not in ZIP_LOCATIONS:
@@ -375,7 +492,24 @@ def show_results(state: State, zip_code: str, fish_type: str,
                                       location[0], location[1])
     if len(state.spots) == 0:
         return no_results(state)
-    content = [Header(fish_type + " spots near " + state.zip_code),
+    return back_to_results(state)
+
+
+@route
+def back_to_results(state: State) -> Page:
+    """
+    Shows the spots from the last search again, without searching over.
+    Goes home if there is no search to go back to.
+
+    Args:
+        state (State): the current state of the website
+
+    Returns:
+        Page: the results page (or the home page if there are no results)
+    """
+    if len(state.spots) == 0:
+        return index(state)
+    content = [Header(state.fish_type + " spots near " + state.zip_code),
                "Closest spots first:", LineBreak()]
     for spot in state.spots:
         content.append(spot.name + " - " + str(spot.distance)
@@ -383,6 +517,7 @@ def show_results(state: State, zip_code: str, fish_type: str,
         content.append(Button("View Details", "spot_details",
                               [Argument("spot_name", spot.name)]))
         content.append(LineBreak())
+    content.append(Button("Change Search", "index"))
     content.append(Button("New Search", "reset_search"))
     content.append(Button("My Favorites", "favorites"))
     return Page(state, content)
@@ -412,9 +547,14 @@ def spot_details(state: State, spot_name: str) -> Page:
                        Link("Open in Google Maps", maps_link(spot))]
             if is_favorite(state.favorites, spot.name):
                 content.append("This spot is in your favorites.")
+                content.append(Button("Remove from Favorites",
+                                      "remove_favorite",
+                                      [Argument("spot_name", spot.name)]))
             else:
                 content.append(Button("Save Spot", "save_favorite",
                                       [Argument("spot_name", spot.name)]))
+            if len(state.spots) > 0:
+                content.append(Button("Back to Results", "back_to_results"))
             content.append(Button("My Favorites", "favorites"))
             content.append(Button("Back to Home", "index"))
             return Page(state, content)
@@ -442,6 +582,23 @@ def save_favorite(state: State, spot_name: str) -> Page:
 
 
 @route
+def remove_favorite(state: State, spot_name: str) -> Page:
+    """
+    Takes the spot out of the user's favorites, then goes to the
+    favorites page.
+
+    Args:
+        state (State): the current state of the website
+        spot_name (str): the name of the spot to remove
+
+    Returns:
+        Page: the favorites page
+    """
+    state.favorites = remove_spot(state.favorites, spot_name)
+    return favorites(state)
+
+
+@route
 def favorites(state: State) -> Page:
     """
     Shows every spot the user has saved.
@@ -459,7 +616,11 @@ def favorites(state: State) -> Page:
         content.append(spot.name)
         content.append(Button("View Details", "spot_details",
                               [Argument("spot_name", spot.name)]))
+        content.append(Button("Remove", "remove_favorite",
+                              [Argument("spot_name", spot.name)]))
         content.append(LineBreak())
+    if len(state.spots) > 0:
+        content.append(Button("Back to Results", "back_to_results"))
     content.append(Button("Back to Home", "index"))
     return Page(state, content)
 
@@ -570,15 +731,51 @@ assert_equal(access_text(LUMS), "Public access: Yes")
 assert_equal(access_text(HOOPES),
              "Public access: No - private property, ask for permission first")
 
+# zip_options
+assert_equal(len(zip_options()), len(ZIP_TOWNS))
+assert_equal(zip_options()[0], "19701 - Bear")
+assert_equal(zip_options()[-1], "19977 - Smyrna")
+
+# zip_option
+assert_equal(zip_option("19711"), "19711 - Newark")
+assert_equal(zip_option("19971"), "19971 - Rehoboth Beach")
+assert_equal(zip_option(""), "19701 - Bear")
+
+# zip_from_option
+assert_equal(zip_from_option("19711 - Newark"), "19711")
+assert_equal(zip_from_option("19702 - Newark / Glasgow"), "19702")
+assert_equal(zip_from_option("19971"), "19971")
+
+# remove_spot
+assert_equal(remove_spot([], "Becks Pond"), [])
+assert_equal(remove_spot([LUMS, BECKS], "Becks Pond"), [LUMS])
+assert_equal(remove_spot([LUMS], "Becks Pond"), [LUMS])
+
 # index
 assert_equal(index(State("", "Trout", [], [], "")),
              Page(State("", "Trout", [], [], ""), [
                  Header("Fishing Spot Finder"),
                  "Find the closest place to catch the fish you want.",
-                 "Enter your ZIP code (Delaware):",
-                 TextBox("zip_code", ""),
+                 "Pick your ZIP code (Delaware):",
+                 SelectBox("zip_code", zip_options(), "19701 - Bear"),
                  "What fish are you looking for?",
                  SelectBox("fish_type", FISH_TYPES, "Trout"),
+                 "Only show spots with public access:",
+                 CheckBox("public_only", True),
+                 Button("Find Fish", "show_results"),
+                 Button("My Favorites", "favorites")
+             ]))
+
+# index - keeps the last search picked so the user can change it
+assert_equal(index(State("19971", "Striped Bass", [], [], "")),
+             Page(State("19971", "Striped Bass", [], [], ""), [
+                 Header("Fishing Spot Finder"),
+                 "Find the closest place to catch the fish you want.",
+                 "Pick your ZIP code (Delaware):",
+                 SelectBox("zip_code", zip_options(),
+                           "19971 - Rehoboth Beach"),
+                 "What fish are you looking for?",
+                 SelectBox("fish_type", FISH_TYPES, "Striped Bass"),
                  "Only show spots with public access:",
                  CheckBox("public_only", True),
                  Button("Find Fish", "show_results"),
@@ -590,24 +787,26 @@ INLET = FishingSpot("Indian River Inlet", 38.609, -75.064,
                     ["Striped Bass"], True, 7.7)
 PIER = FishingSpot("Cape Henlopen Fishing Pier", 38.785, -75.095,
                    ["Striped Bass"], True, 4.6)
+STRIPED_RESULTS = [
+    Header("Striped Bass spots near 19971"),
+    "Closest spots first:",
+    LineBreak(),
+    "Cape Henlopen Fishing Pier - 4.6 miles away",
+    Button("View Details", "spot_details",
+           [Argument("spot_name", "Cape Henlopen Fishing Pier")]),
+    LineBreak(),
+    "Indian River Inlet - 7.7 miles away",
+    Button("View Details", "spot_details",
+           [Argument("spot_name", "Indian River Inlet")]),
+    LineBreak(),
+    Button("Change Search", "index"),
+    Button("New Search", "reset_search"),
+    Button("My Favorites", "favorites")
+]
 assert_equal(show_results(State("", "Trout", [], [], ""),
-                          "19971", "Striped Bass", True),
-             Page(State("19971", "Striped Bass", [PIER, INLET], [], ""), [
-                 Header("Striped Bass spots near 19971"),
-                 "Closest spots first:",
-                 LineBreak(),
-                 "Cape Henlopen Fishing Pier - 4.6 miles away",
-                 Button("View Details", "spot_details",
-                        [Argument("spot_name",
-                                  "Cape Henlopen Fishing Pier")]),
-                 LineBreak(),
-                 "Indian River Inlet - 7.7 miles away",
-                 Button("View Details", "spot_details",
-                        [Argument("spot_name", "Indian River Inlet")]),
-                 LineBreak(),
-                 Button("New Search", "reset_search"),
-                 Button("My Favorites", "favorites")
-             ]))
+                          "19971 - Rehoboth Beach", "Striped Bass", True),
+             Page(State("19971", "Striped Bass", [PIER, INLET], [], ""),
+                  STRIPED_RESULTS))
 
 # show_results - unknown ZIP code goes to no_results
 assert_equal(show_results(State("", "Trout", [], [], ""),
@@ -621,13 +820,24 @@ assert_equal(show_results(State("", "Trout", [], [], ""),
 
 # show_results - no spots nearby goes to no_results
 assert_equal(show_results(State("", "Trout", [], [], ""),
-                          "19971", "Trout", True),
+                          "19971 - Rehoboth Beach", "Trout", True),
              Page(State("19971", "Trout", [], [], ""), [
                  Header("No Results"),
                  "Sorry, no spots for Trout were found within 25.0 miles "
                  "of 19971.",
                  Button("Try Again", "index")
              ]))
+
+# back_to_results - shows the last search again
+assert_equal(back_to_results(State("19971", "Striped Bass", [PIER, INLET],
+                                   [], "Indian River Inlet")),
+             Page(State("19971", "Striped Bass", [PIER, INLET], [],
+                        "Indian River Inlet"),
+                  STRIPED_RESULTS))
+
+# back_to_results - no search yet goes home
+assert_equal(back_to_results(State("", "Trout", [], [], "")),
+             index(State("", "Trout", [], [], "")))
 
 # spot_details - spot that is not saved yet
 assert_equal(spot_details(State("19711", "Catfish", [BECKS], [], ""),
@@ -641,6 +851,7 @@ assert_equal(spot_details(State("19711", "Catfish", [BECKS], [], ""),
                  Link("Open in Google Maps", maps_link(BECKS)),
                  Button("Save Spot", "save_favorite",
                         [Argument("spot_name", "Becks Pond")]),
+                 Button("Back to Results", "back_to_results"),
                  Button("My Favorites", "favorites"),
                  Button("Back to Home", "index")
              ]))
@@ -657,31 +868,55 @@ assert_equal(spot_details(State("", "Trout", [], [HOOPES], ""),
                  "ask for permission first",
                  Link("Open in Google Maps", maps_link(HOOPES)),
                  "This spot is in your favorites.",
+                 Button("Remove from Favorites", "remove_favorite",
+                        [Argument("spot_name", "Hoopes Reservoir")]),
                  Button("My Favorites", "favorites"),
                  Button("Back to Home", "index")
              ]))
 
 # save_favorite - adds a new favorite
+BECKS_FAVORITES = [
+    Header("My Favorite Spots"),
+    "Becks Pond",
+    Button("View Details", "spot_details",
+           [Argument("spot_name", "Becks Pond")]),
+    Button("Remove", "remove_favorite",
+           [Argument("spot_name", "Becks Pond")]),
+    LineBreak(),
+    Button("Back to Results", "back_to_results"),
+    Button("Back to Home", "index")
+]
 assert_equal(save_favorite(State("19711", "Catfish", [BECKS], [], ""),
                            "Becks Pond"),
-             Page(State("19711", "Catfish", [BECKS], [BECKS], ""), [
-                 Header("My Favorite Spots"),
-                 "Becks Pond",
-                 Button("View Details", "spot_details",
-                        [Argument("spot_name", "Becks Pond")]),
-                 LineBreak(),
-                 Button("Back to Home", "index")
-             ]))
+             Page(State("19711", "Catfish", [BECKS], [BECKS], ""),
+                  BECKS_FAVORITES))
 
 # save_favorite - does not add the same spot twice
 assert_equal(save_favorite(State("19711", "Catfish", [BECKS], [BECKS], ""),
                            "Becks Pond"),
-             Page(State("19711", "Catfish", [BECKS], [BECKS], ""), [
+             Page(State("19711", "Catfish", [BECKS], [BECKS], ""),
+                  BECKS_FAVORITES))
+
+# remove_favorite - takes a spot out of the favorites
+assert_equal(remove_favorite(State("", "Trout", [], [LUMS, HOOPES], ""),
+                             "Lums Pond State Park"),
+             Page(State("", "Trout", [], [HOOPES], ""), [
                  Header("My Favorite Spots"),
-                 "Becks Pond",
+                 "Hoopes Reservoir",
                  Button("View Details", "spot_details",
-                        [Argument("spot_name", "Becks Pond")]),
+                        [Argument("spot_name", "Hoopes Reservoir")]),
+                 Button("Remove", "remove_favorite",
+                        [Argument("spot_name", "Hoopes Reservoir")]),
                  LineBreak(),
+                 Button("Back to Home", "index")
+             ]))
+
+# remove_favorite - removing the last favorite
+assert_equal(remove_favorite(State("", "Trout", [], [HOOPES], ""),
+                             "Hoopes Reservoir"),
+             Page(State("", "Trout", [], [], ""), [
+                 Header("My Favorite Spots"),
+                 "You have not saved any spots yet.",
                  Button("Back to Home", "index")
              ]))
 
@@ -708,8 +943,8 @@ assert_equal(reset_search(State("19711", "Catfish", [BECKS], [LUMS],
              Page(State("", "Largemouth Bass", [], [LUMS], ""), [
                  Header("Fishing Spot Finder"),
                  "Find the closest place to catch the fish you want.",
-                 "Enter your ZIP code (Delaware):",
-                 TextBox("zip_code", ""),
+                 "Pick your ZIP code (Delaware):",
+                 SelectBox("zip_code", zip_options(), "19701 - Bear"),
                  "What fish are you looking for?",
                  SelectBox("fish_type", FISH_TYPES, "Largemouth Bass"),
                  "Only show spots with public access:",
@@ -720,4 +955,5 @@ assert_equal(reset_search(State("19711", "Catfish", [BECKS], [LUMS],
 
 
 start_server(State("", "Largemouth Bass", [], [], ""))
+
 
