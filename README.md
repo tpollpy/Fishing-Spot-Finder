@@ -7,7 +7,7 @@ spots within 25 miles (closest first) with a Google Maps link, and you
 can save spots to a favorites list.
 
 - **Deployed website:** (https://tpollpy.github.io/Fishing-Spot-Finder/)
-- **Video walkthrough:** https://drive.google.com/file/d/1gk1BXT4ekUVMTyHQyHA2C2jJfMoLAfBt/view?usp=drive_link
+- **UPDATED Video walkthrough:** https://drive.google.com/file/d/1gk1BXT4ekUVMTyHQyHA2C2jJfMoLAfBt/view?usp=drive_link
 - **Planning documents:** `Pick_a_Problem.pdf`, `Design.pdf`
 
 
